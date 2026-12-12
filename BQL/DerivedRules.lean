@@ -8,10 +8,8 @@ variable {L : Language} {Γ Δ : Theory L n} {a : Formula L n}
 
 namespace Derivation
 theorem memberOfConjunction (xs : List (Formula L n)) (h : Derivation L k Γ Δ (conjunction xs))
-    {a} (ha : a ∈ xs) : Derivation L k Γ Δ a := by
-  induction xs with
-  | nil => contradiction
-  | cons b xs ih => exact (List.mem_cons.mp ha).elim (fun e => e ▸ andL h) (fun hm => ih (andR h) hm)
+    {a} (ha : a ∈ xs) : Derivation L k Γ Δ a :=
+  conjunction_elim andL andR h ha
 
 theorem allEmbedding {a : Formula L (n+1)} (m) (p : Derivation L k Γ Δ (all (a.boxes m))) :
     Derivation L k Γ Δ ((all a).boxes m) := by
@@ -60,11 +58,7 @@ namespace Canonical
 one-premise closure and conjunction fields of a canonical point. -/
 theorem Point.basicClosure (w : Point L) {a : Sentence L} (p : Basic w.mem a) : w.mem a := by
   obtain ⟨xs,hx,pr⟩ := FiniteSupport.finitePremises p
-  have hc : w.mem (conjunction xs) := by
-    clear pr
-    induction xs with
-    | nil => exact w.top
-    | cons b xs ih => exact w.meet (hx b (.head _)) (ih (fun _ h => hx _ (.tail _ h)))
+  have hc : w.mem (conjunction xs) := conjunction_intro w.top w.meet hx
   apply w.closed _ hc
   exact pr.cutBasic rfl (fun _ hb => Derivation.memberOfConjunction xs (.global rfl) hb) (fun _ h => h.elim)
 

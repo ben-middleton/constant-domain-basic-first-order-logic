@@ -18,7 +18,7 @@ theorem forcing_congr (M : Model L) (cg : ∀ w, Congruent E M w) (w)
   | top | bot => rfl
   | atom r ts =>
     have he i := term_congr M w (cg w) eq (ts i)
-    exact ⟨(cg w).rel r _ _ he,(cg w).rel r _ _ (fun i => (cg w).equiv.symm (he i))⟩
+    exact (cg w).rel_iff r _ _ he
   | conj _ _ ih ik => exact and_congr (ih w eq) (ik w eq)
   | disj _ _ ih ik => exact or_congr (ih w eq) (ik w eq)
   | imp _ _ ih ik =>
@@ -50,11 +50,11 @@ private theorem close_fragment (a : Formula L n) (h : NegativeFragment a) : Nega
   | zero => exact h
   | succ _ ih => exact ih (all a) (.all h)
 private theorem agreement_fragment (k : Nat) : NegativeFragment (agree E k) := by
-  have aux {n j} (as : Fin j → Formula L n) (h : ∀ i, NegativeFragment (as i)) : NegativeFragment (meetAll as) := by
-    induction j with
-    | zero => exact .top
-    | succ j ih => exact .conj (h 0) (ih _ (fun i => h i.succ))
-  exact aux _ (fun _ => .atom)
+  unfold agree meetAll tupleConjunction
+  apply conjunction_intro .top (fun p q => .conj p q)
+  intro a ha
+  obtain ⟨_,rfl⟩ := List.mem_ofFn.mp ha
+  exact .atom
 
 theorem laws_fragment {a : Sentence L} (h : Laws E false a) : NegativeFragment a := by
   cases h <;> apply close_fragment

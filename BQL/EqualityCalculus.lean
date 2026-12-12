@@ -128,9 +128,8 @@ private theorem logicalClose {a : Formula L n} (h : Logical E d a) : Logical E d
 private theorem members {as : Fin j → Formula L n} {σ : Fin n → Term L m}
     (h : Tree L (Rule E d) k Γ Δ ((meetAll as).subst σ)) :
     ∀ i, Tree L (Rule E d) k Γ Δ ((as i).subst σ) := by
-  induction j with
-  | zero => exact fun i => i.elim0
-  | succ j ih => exact Fin.cases (.andL h) (ih (.andR h))
+  exact fun i => conjunction_elim (P := fun x => Tree L (Rule E d) k Γ Δ (x.subst σ))
+    (fun h => .andL h) (fun h => .andR h) (xs := List.ofFn as) h (List.mem_ofFn.mpr ⟨i,rfl⟩)
 
 private theorem lawsLogical {a : Sentence L} (law : Laws E d a) : Logical E d a := by
   cases law <;> apply logicalClose <;> intro m σ k G D
@@ -223,5 +222,21 @@ theorem adequateRules (d : Bool) (Γ : Theory L 0) (a : Sentence L) :
       ⟨(cg u).equiv,fun f => (cg u).func (F.func f),fun r => (cg u).rel (F.rel r)⟩
     apply (F.forces N w η a).1
     exact Nvalid (F.reduct N) redCg dg w η loop (fun b hb => (F.forces N w η b).2 (hg _ ⟨b,hb,rfl⟩))
+
+/-- Equality introduction and substitution, with a congruence at each world. -/
+theorem adequateCongruence (Γ : Theory L 0) (a : Sentence L) :
+    ND ((inclusion L).rel E) false (image (inclusion L) Γ) ((inclusion L).form a) ↔
+      ∀ M : Model L, (∀ w, Congruent E M w) →
+        ∀ w ρ, M.acc w w → M.Satisfies w ρ Γ → M.Forces w ρ a := by
+  rw [adequateRules]
+  exact ⟨fun h M cg => h M cg (by intro he; cases he),fun h M cg _ => h M cg⟩
+
+/-- Adding excluded middle for equality gives consequence with actual identity. -/
+theorem adequateDiagonal (Γ : Theory L 0) (a : Sentence L) :
+    ND ((inclusion L).rel E) true (image (inclusion L) Γ) ((inclusion L).form a) ↔
+      ∀ M : Model L, Diagonal E M →
+        ∀ w ρ, M.acc w w → M.Satisfies w ρ Γ → M.Forces w ρ a := by
+  rw [adequateRules]
+  exact ⟨fun h M dg => h M (diagonalCongruent E M dg) (fun _ => dg),fun h M _ d => h M (d rfl)⟩
 
 end BQL.Identity

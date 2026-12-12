@@ -227,16 +227,19 @@ private theorem cones {A : Type} :
   obtain ⟨U,h⟩ := extendUltra base fip
   exact ⟨U,fun a => h ⟨a,rfl⟩⟩
 
-end Compactness
+/-- The same product argument applies at all worlds and at reflexive
+worlds. In the second case we carry the loops into the product. -/
+private def AtWorlds (loop : Prop) (Γ : Theory L n) (a : Formula L n) :=
+  ∀ (M : Model L) w ρ, (loop → M.acc w w) → M.Satisfies w ρ Γ → M.Forces w ρ a
 
-theorem compactness {L : Language} {Γ : Theory L n} {a : Formula L n} (h : Entails Γ a) :
-    ∃ xs : List (Formula L n), (∀ b ∈ xs, Γ b) ∧ Entails (fun b => b ∈ xs) a := by
+private theorem finite {Γ : Theory L n} {a : Formula L n} (loop : Prop) (h : AtWorlds loop Γ a) :
+    ∃ xs : List (Formula L n), (∀ b ∈ xs, Γ b) ∧ AtWorlds loop (fun b => b ∈ xs) a := by
   classical
   apply Classical.byContradiction
   intro hn
   let I := List {b // Γ b}
   let prem := fun (i : I) (b : Formula L n) => b ∈ i.map Subtype.val
-  have bad (i : I) : ¬ Entails (prem i) a := by
+  have bad (i : I) : ¬ AtWorlds loop (prem i) a := by
     intro good
     exact hn ⟨_,fun _ hb => by obtain ⟨b,_,rfl⟩ := List.mem_map.mp hb; exact b.property,good⟩
   let models (i : I) := Classical.not_forall.mp (bad i)
@@ -245,16 +248,28 @@ theorem compactness {L : Language} {Γ : Theory L n} {a : Formula L n} (h : Enta
   let w := fun i => Classical.choose (worlds i)
   have envs (i) := Classical.not_forall.mp (Classical.choose_spec (worlds i))
   let ρ := fun i => Classical.choose (envs i)
-  have facts i : (M i).acc (w i) (w i) ∧ (M i).Satisfies (w i) (ρ i) (prem i) ∧
+  have facts i : (loop → (M i).acc (w i) (w i)) ∧ (M i).Satisfies (w i) (ρ i) (prem i) ∧
       ¬(M i).Forces (w i) (ρ i) a := by
     simpa only [M, w, ρ, Classical.not_imp] using Classical.choose_spec (envs i)
   obtain ⟨U,hu⟩ := Compactness.cones (A := {b // Γ b})
   let η := fun j i => ρ i j
-  have root : (U.product M).acc w w := U.all (fun i => (facts i).1)
+  have root : loop → (U.product M).acc w w := fun l => U.all (fun i => (facts i).1 l)
   have sat : (U.product M).Satisfies w η Γ := by
     intro b hb
     apply (U.los M w η b).2
     exact U.mono (fun i hi => (facts i).2.1 b (List.mem_map.mpr ⟨⟨b,hb⟩,hi,rfl⟩)) (hu ⟨b,hb⟩)
   exact U.neg.mp (U.all (fun i => (facts i).2.2)) ((U.los M w η a).1 (h _ _ _ root sat))
+
+end Compactness
+
+theorem compactness {L : Language} {Γ : Theory L n} {a : Formula L n} (h : Entails Γ a) :
+    ∃ xs : List (Formula L n), (∀ b ∈ xs, Γ b) ∧ Entails (fun b => b ∈ xs) a := by
+  obtain ⟨xs,hx,v⟩ := Compactness.finite (Γ := Γ) (a := a) True (fun M w ρ r => h M w ρ (r trivial))
+  exact ⟨xs,hx,fun M w ρ r => v M w ρ (fun _ => r)⟩
+
+theorem compactnessEverywhere {Γ : Theory L n} {a : Formula L n} (h : EntailsEverywhere Γ a) :
+    ∃ xs : List (Formula L n), (∀ b ∈ xs, Γ b) ∧ EntailsEverywhere (fun b => b ∈ xs) a := by
+  obtain ⟨xs,hx,v⟩ := Compactness.finite (Γ := Γ) (a := a) False (fun M w ρ _ => h M w ρ)
+  exact ⟨xs,hx,fun M w ρ => v M w ρ False.elim⟩
 
 end BQL

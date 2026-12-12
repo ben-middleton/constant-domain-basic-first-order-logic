@@ -53,11 +53,46 @@ def Formula.lift (a : Formula L V) := a.subst (fun x => .var x.succ)
 def Formula.inst (a : Formula L (V+1)) (t : Term L V) :=
   a.subst (extend Term.var t)
 
+/-- Bind all remaining variables. De Bruijn index zero is bound first
+and therefore receives the innermost quantifier. -/
+def Formula.quantify : {n : Nat} → Formula L n → Sentence L
+  | 0,a => a
+  | _+1,a => quantify (all a)
+
 def Formula.box (a : Formula L V) := imp top a
 
 def Formula.boxes (a : Formula L V) : Nat → Formula L V
   | 0 => a
   | n+1 => (a.boxes n).box
+
+/-- Finite conjunction as in §4.1. Only the empty conjunction contributes ⊤. -/
+def conjunction : List (Formula L n) → Formula L n
+  | [] => .top
+  | [a] => a
+  | a::b::xs => .conj a (conjunction (b::xs))
+
+theorem conjunction_intro {P : Formula L n → Prop} (unit : P .top)
+    (pair : ∀ {x y}, P x → P y → P (.conj x y))
+    {xs : List (Formula L n)} (h : ∀ x ∈ xs, P x) : P (conjunction xs) := by
+  induction xs with
+  | nil => exact unit
+  | cons a xs ih =>
+    cases xs with
+    | nil => exact h _ (.head _)
+    | cons b xs => exact pair (h _ (.head _)) (ih (fun _ hx => h _ (.tail _ hx)))
+
+theorem conjunction_elim {P : Formula L n → Prop}
+    (left : ∀ {x y}, P (.conj x y) → P x) (right : ∀ {x y}, P (.conj x y) → P y)
+    {xs : List (Formula L n)} (h : P (conjunction xs)) {a} (ha : a ∈ xs) : P a := by
+  induction xs with
+  | nil => contradiction
+  | cons b xs ih =>
+    cases xs with
+    | nil => exact (List.mem_singleton.mp ha) ▸ h
+    | cons c xs => exact (List.mem_cons.mp ha).elim (fun e => e ▸ left h) (fun hm => ih (right h) hm)
+
+/-- The same finite conjunction convention for tuples of formulas. -/
+def tupleConjunction (as : Fin k → Formula L n) := conjunction (List.ofFn as)
 
 def insert (a : Formula L V) (Γ : Theory L V) : Theory L V :=
   fun b => b = a ∨ Γ b

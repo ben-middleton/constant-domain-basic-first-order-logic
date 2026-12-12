@@ -9,14 +9,31 @@ def initial : standard.W :=
 def successorWorld (w : standard.W) : standard.W := ⟨next arithmetic coding w.val,.step w.property⟩
 
 theorem successorEdge (w : standard.W) : standard.acc (successorWorld w) w :=
-  ⟨fun _ => Or.inl, Or.inr rfl⟩
+  fun _ => id
 
-theorem initialTerminal (u : standard.W) : ¬standard.acc initial u := fun h => by
-  obtain ⟨_,hf,_⟩ := h.2
-  exact hf
+theorem successorRoot : successorWorld standardRoot = standardRoot :=
+  Subtype.ext (next_of_stable arithmetic coding (root_stable ..))
+
+theorem initialTerminal (u : standard.W) : ¬standard.acc initial u := by
+  have h : standard.Forces initial closedEnv (imp top bot) := by
+    apply (truth ..).2
+    rintro _ ⟨_,hf,_⟩
+    exact hf.elim
+  exact fun e => h u e trivial
 
 theorem rootSees (u : standard.W) : standard.acc standardRoot u :=
-  ⟨contained _ u.property, contained _ (.step u.property) (Or.inr rfl)⟩
+  contained _ (.step u.property)
+
+/-- A box at the successor tests precisely what held at the preceding
+world. At Θ the successor operation stays put and the loop does this test. -/
+theorem successorBox_iff (w : standard.W) (ρ : Fin n → Nat) (a : AFml n) :
+    standard.Forces (successorWorld w) ρ a.box ↔ standard.Forces w ρ a := by
+  refine ⟨fun h => h w (successorEdge w) trivial,fun h => ?_⟩
+  apply (truth ..).2
+  rintro v (old | ⟨rfl,_⟩) _
+  · obtain ⟨u,lt,rfl⟩ := (predecessors arithmetic coding w v).1 old
+    exact (truth ..).1 (standard.persistence ((access_iff ..).2 (Or.inl lt)) ρ a h)
+  · exact (truth ..).1 h
 
 def finiteWorld : Nat → standard.W
   | 0 => initial
@@ -25,18 +42,7 @@ def finiteWorld : Nat → standard.W
 theorem finiteBoxes (n : Nat) : standard.Forces (finiteWorld n) closedEnv ((bot : AFml 0).boxes (n+1)) := by
   induction n with
   | zero => exact fun u e => (initialTerminal u e).elim
-  | succ n ih =>
-    intro z e _
-    change standard.Forces z closedEnv ((bot : AFml 0).boxes (n+1))
-    rcases e.2 with old | same
-    · -- The new world inherits every old successor valuation.
-      obtain ⟨u,sub,eq⟩ := origin arithmetic coding (finiteWorld n).property old
-      have edge : standard.acc (finiteWorld n) u := ⟨sub,eq.symm ▸ old⟩
-      have hu := (truth arithmetic coding _ u closedEnv).1 (standard.persistence edge _ _ ih)
-      apply (truth ..).2
-      exact eq ▸ hu
-    · have h := (truth arithmetic coding _ (finiteWorld n) closedEnv).1 ih
-      exact (truth ..).2 (same.symm ▸ h)
+  | succ n ih => exact (successorBox_iff ..).2 ih
 
 theorem finiteStrict (n : Nat) : ¬standard.Forces (finiteWorld n) closedEnv ((bot : AFml 0).boxes n) := by
   induction n with

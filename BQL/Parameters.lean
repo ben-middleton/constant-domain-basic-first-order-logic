@@ -60,4 +60,10 @@ theorem adequate {Γ : Theory L 0} {a} : Derivable Γ a ↔ Entails Γ a := by
   apply ((inclusion L).forces N w ρ a).2
   exact soundness p N w ρ r (fun _ ⟨b,hb,e⟩ => e ▸ ((inclusion L).forces N w ρ b).1 (g b hb))
 
+/-- For a base signature already containing a constant, adding the
+proof parameters does not change sentence consequences. -/
+theorem derivable_iff_proves (hc : Nonempty (L.Func 0)) {Γ : Theory L 0} {a : Sentence L} :
+    Derivable Γ a ↔ Proves Γ a :=
+  adequate.trans ⟨completeWithConstant hc,soundness⟩
+
 end BQL

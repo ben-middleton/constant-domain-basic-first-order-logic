@@ -13,18 +13,26 @@ theorem constant (h : Derivation L k Γ Δ a) : Derivation L k Γ Δ (imp x a) :
 theorem release (p : Derivation L k Γ Δ (imp (conj x a) b)) : Derivation L k Γ Δ (imp x (imp a b)) :=
   .impI (.trans (.meet (constant here) identity) (p.add _))
 
-theorem distribution : Derivation L k Γ Δ (imp (conj x (disj a b)) (disj (conj x a) (conj x b))) :=
-  .impI (.orE (.andR here) (.orL (.andI ((andL here).add _) here))
-    (.orR (.andI ((andL here).add _) here)))
+/-- Lemmas 1 and 2 as rules on derivations. These work in the basic
+calculus, where an internal implication cannot be detached. -/
+theorem distributeOr (p : Derivation L k Γ Δ (conj x (disj a b))) :
+    Derivation L k Γ Δ (disj (conj x a) (conj x b)) :=
+  .orE (.andR p) (.orL (.andI ((andL p).add _) here)) (.orR (.andI ((andL p).add _) here))
 
-theorem infiniteDistribution {a : Formula L (n+1)} :
-    Derivation L k Γ Δ (imp (conj x (ex a)) (ex (conj x.lift a))) := by
-  apply impI
-  apply exE (andR here)
+theorem distributeEx {a : Formula L (n+1)} (p : Derivation L k Γ Δ (conj x (ex a))) :
+    Derivation L k Γ Δ (ex (conj x.lift a)) := by
+  apply exE (andR p)
   change Derivation _ _ _ _ (ex ((conj x.lift a).subst (up (fun i => .var i.succ))))
   apply exI (.var 0)
   rw [open_lift_binder]
-  exact .andI (.andL (.hyp (Or.inr ⟨_,Or.inl rfl,rfl⟩))) here
+  exact .andI ((andL p).lift.add _) here
+
+theorem distribution : Derivation L k Γ Δ (imp (conj x (disj a b)) (disj (conj x a) (conj x b))) :=
+  .impI (distributeOr here)
+
+theorem infiniteDistribution {a : Formula L (n+1)} :
+    Derivation L k Γ Δ (imp (conj x (ex a)) (ex (conj x.lift a))) :=
+  .impI (distributeEx here)
 
 private def Guarded (k : Depth) (Γ D Δ : Theory L n) (x : Formula L n) :=
   ∀ ⦃a⦄, Δ a → Derivation L k Γ D (imp x a)

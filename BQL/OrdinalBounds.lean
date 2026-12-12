@@ -64,13 +64,13 @@ theorem omegaBox_iff (w : standard.W) (a : AFml 0) :
     standard.Forces w closedEnv (omegaBox a) ↔ ∃ n, standard.Forces w closedEnv (a.boxes n) := by
   apply exists_congr
   intro n
-
   have v : standard.eval (extend closedEnv n) (numeral (coding.code a)).lift = coding.code a :=
     (standard.eval_lift ..).trans ((eval_standard ..).trans (value_numeral _))
   have args : (fun j => standard.eval (extend closedEnv n)
       (extend (fun _ : Fin 1 => (numeral (coding.code a)).lift) (.var 0) j)) =
       extend (fun _ : Fin 1 => Godel.formula a) n := funext (fun j => Fin.cases rfl (fun _ => v) j)
-  change extension arithmetic coding w.val (BoxCode.iterate.run (fun j => standard.eval (extend closedEnv n)    (extend (fun _ : Fin 1 => (numeral (coding.code a)).lift) (.var 0) j))) ↔ _
+  change extension arithmetic coding w.val (BoxCode.iterate.run (fun j => standard.eval (extend closedEnv n)
+    (extend (fun _ : Fin 1 => (numeral (coding.code a)).lift) (.var 0) j))) ↔ _
   rw [args,BoxCode.run_iterate]
   exact transparency ..
 
@@ -78,20 +78,11 @@ def advance (w : standard.W) : Nat → standard.W
   | 0 => w
   | n+1 => successorWorld (advance w n)
 
-private theorem nextBox {w : standard.W} {a : AFml 0} (h : standard.Forces w closedEnv (Formula.box a)) :
-    standard.Forces (successorWorld w) closedEnv (Formula.box (Formula.box a)) := by
-  intro z e _
-  apply (truth ..).2
-  rcases e.2 with old | same
-  · obtain ⟨u,sub,eq⟩ := origin arithmetic coding w.property old
-    exact eq ▸ (truth ..).1 (standard.persistence (w := w) (u := u) ⟨sub,eq.symm ▸ old⟩ closedEnv _ h)
-  · exact same.symm ▸ (truth ..).1 h
-
 theorem advanceTrue {w : standard.W} {a : AFml 0} (h : standard.Forces w closedEnv a.box) (n) :
     standard.Forces (advance w n) closedEnv (a.boxes (n+1)) := by
   induction n with
   | zero => exact h
-  | succ _ ih => exact nextBox ih
+  | succ _ ih => exact (successorBox_iff ..).2 ih
 
 theorem advanceFalse {w : standard.W} {a : AFml 0} (h : ¬standard.Forces w closedEnv a) (n) :
     ¬standard.Forces (advance w n) closedEnv (a.boxes n) := by
@@ -104,17 +95,18 @@ def limitWorld (W : Nat → standard.W) : standard.W :=
     .limit _ (fun _ ⟨n,e⟩ => e ▸ (successorWorld (W n)).property)⟩
 
 theorem limitEdge (W : Nat → standard.W) (n) : standard.acc (limitWorld W) (W n) :=
-  ⟨fun _ h => ⟨_,⟨n,rfl⟩,Or.inl h⟩,⟨_,⟨n,rfl⟩,Or.inr rfl⟩⟩
+  fun _ h => ⟨_,⟨n,rfl⟩,h⟩
+
+theorem limitBox_iff (W : Nat → standard.W) (ρ : Fin n → Nat) (a : AFml n) :
+    standard.Forces (limitWorld W) ρ a.box ↔ ∀ k, standard.Forces (W k) ρ a := by
+  refine ⟨fun h k => h _ (limitEdge W k) trivial,fun h => ?_⟩
+  apply (truth ..).2
+  rintro v ⟨_,⟨k,rfl⟩,hv⟩
+  exact (truth ..).1 ((successorBox_iff ..).2 (h k)) v hv
 
 theorem limitTrue {w : standard.W} {a : AFml 0} (h : standard.Forces w closedEnv a.box) :
-    standard.Forces (limitWorld (advance w)) closedEnv (omegaBox a).box := by
-  intro z e _
-  obtain ⟨_,⟨n,rfl⟩,old | same⟩ := e.2
-  · obtain ⟨u,sub,eq⟩ := origin arithmetic coding (advance w n).property old
-    have edge : standard.acc (advance w n) u := ⟨sub,eq.symm ▸ old⟩
-    have hu := standard.persistence edge closedEnv _ ((omegaBox_iff _ _).2 ⟨_,advanceTrue h n⟩)
-    exact (truth ..).2 (eq ▸ (truth ..).1 hu)
-  · exact (truth ..).2 (same.symm ▸ (truth ..).1 ((omegaBox_iff _ _).2 ⟨_,advanceTrue h n⟩))
+    standard.Forces (limitWorld (advance w)) closedEnv (omegaBox a).box :=
+  (limitBox_iff ..).2 (fun n => (omegaBox_iff ..).2 ⟨_,advanceTrue h n⟩)
 
 theorem limitFalse {w : standard.W} {a : AFml 0} (h : ¬standard.Forces w closedEnv a) :
     ¬standard.Forces (limitWorld (advance w)) closedEnv (omegaBox a) := by
@@ -157,45 +149,36 @@ private abbrev observation (w : standard.W) := point arithmetic coding w.val
 private def Loss (w : standard.W) (i : Instance arithmetic) :=
   observation w i ∧ ¬observation (successorWorld w) i
 
-private theorem observation_mono {u v : standard.W} (uv : Subset u.val v.val) :
-    Subset (observation v) (observation u) := fun i =>
-  localMono arithmetic uv (decreasing arithmetic coding uv) i.env i.formula
-
-private theorem stopped {w : standard.W} (h : ¬∃ i, Loss w i) : successorWorld w = standardRoot := by
-  have eq : observation w = observation (successorWorld w) :=
-    antisymm (fun i hi => Classical.byContradiction (fun hn => h ⟨i,hi,hn⟩))
-      (observation_mono (fun _ => Or.inl))
-  apply (reflexive_iff_root ..).1
-  exact ⟨fun _ => id,Or.inr eq.symm⟩
-
-private theorem strictNext {u v : standard.W} (h : ¬Subset v.val u.val) :
-    Subset (successorWorld u).val v.val :=
-  successor_below _ (fun _ _ => Or.inl) u.property v.property h
+private theorem loss_of_earlier {u v : standard.W} (h : ¬Subset v.val u.val) :
+    ∃ i, Loss u i := by
+  apply Classical.byContradiction
+  intro hn
+  have eq : observation u = observation (successorWorld u) :=
+    antisymm (fun i hi => Classical.byContradiction (fun bad => hn ⟨i,hi,bad⟩))
+      (point_antitone arithmetic coding (fun _ => Or.inl))
+  have r := (unchanged_iff_root arithmetic coding u).1 eq
+  exact h (r ▸ contained _ v.property)
 
 private noncomputable def worldCode (w : standard.W) : Nat := by
   classical
-  exact if w = standardRoot then 0 else if h : ∃ i, Loss w i then instanceCode (Classical.choose h) + 2 else 1
+  exact if h : ∃ i, Loss w i then instanceCode (Classical.choose h) + 1 else 0
 
 private theorem distinguish {u v : standard.W} (h : ¬Subset v.val u.val) : worldCode u ≠ worldCode v := by
   classical
-  have ur : u ≠ standardRoot := fun e => h (e ▸ contained _ v.property)
-  by_cases vr : v = standardRoot
-  · simp only [worldCode,if_neg ur,if_pos vr]
-    split <;> omega
-  · simp only [worldCode,if_neg ur,if_neg vr]
-    split <;> rename_i hu <;> split <;> rename_i hv
-    · intro eq
-      have hi := instance_inj (Nat.add_right_cancel eq)
-      have loss := Classical.choose_spec hu
-      exact loss.2 (observation_mono (strictNext h) (hi.symm ▸ (Classical.choose_spec hv).1))
-    · omega
-    · omega
-    · have vu : Subset standardRoot.val v.val := stopped hu ▸ strictNext h
-      exact (vr (Subtype.ext (antisymm (contained _ v.property) vu))).elim
+  have hu := loss_of_earlier h
+  unfold worldCode
+  rw [dif_pos hu]
+  split
+  · rename_i hv
+    intro eq
+    have hi := instance_inj (Nat.add_right_cancel eq)
+    have sub := successor_below _ (fun _ _ => Or.inl) u.property v.property h
+    exact (Classical.choose_spec hu).2
+      (point_antitone arithmetic coding sub (hi.symm ▸ (Classical.choose_spec hv).1))
+  · omega
 
-/-- The closure chain has only countably many stages. Every strict loss is
-identified by a coded formula and assignment. The root and its possible
-predecessor with the same valuation receive separate codes. -/
+/-- Every stage strictly before Θ loses a formula/assignment pair at the
+next stage. Code such a loss by a positive number and reserve zero for Θ. -/
 theorem countableStages : ∃ f : standard.W → Nat, ∀ u v, f u = f v → u = v := by
   classical
   refine ⟨worldCode,fun u v e => ?_⟩

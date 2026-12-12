@@ -58,8 +58,17 @@ theorem rootValidity {a : Formula L n} : Entails empty a ↔ ValidEverywhere a :
     (M.under.persistence (w := none) (u := some w) trivial ρ a (h M.under none ρ trivial (fun _ h => h.elim))),
     fun h M w ρ _ _ => h M w ρ⟩
 
-namespace Canonical
 variable {L : Language}
+
+theorem basicSoundness {Γ : Theory L n} {a : Formula L n} (p : Basic Γ a) : EntailsEverywhere Γ a := by
+  have q : Derivation L (some 0) empty Γ a :=
+    p.cutBasic rfl (fun _ => Derivation.hyp) (fun _ h => h.elim)
+  intro M w ρ g
+  exact (M.under_forces w ρ a).1
+    (generalizedSoundness q M.under none (some w) ρ trivial trivial (fun _ h => h.elim)
+      (fun x hx => (M.under_forces w ρ x).2 (g x hx)))
+
+namespace Canonical
 private abbrev B (x y : Sentence L) := Basic (single x) y
 private theorem given {a : Formula L n} : Derivation L k (single a) Δ a := .global rfl
 private theorem cutOne {a b : Formula L n} (p : Basic (single a) b) (ha : Derivation L k Γ Δ a) :
@@ -100,36 +109,97 @@ def basicOrder (fresh : Fresh L) : Order L where
   inl := .orL given
   inr := .orR given
   join h v := .orE given (cutOne h Derivation.here) (cutOne v Derivation.here)
-  dist := .orE (.andR given) (.orL (.andI (.andL given) Derivation.here))
-    (.orR (.andI (.andL given) Derivation.here))
+  dist := Derivation.distributeOr given
   allE t := .allE t given
   exI t := .exI t given
   allWitness := basicAll fresh
   exWitness := basicEx fresh
 
-theorem basicValid (H : HenkinLanguage L) {a : F L} (h : ValidEverywhere a) : Basic empty a := by
+theorem basicSingleton {a b : F L} (H : HenkinLanguage L) (h : EntailsEverywhere (single b) a) :
+    Basic (single b) a := by
   apply Classical.byContradiction
-  intro hn
-  let s : Pair (basicOrder H.fresh) := ⟨top,a,fun h => hn (cutOne h .topI)⟩
-  obtain ⟨p,_,ha⟩ := s.extend H.enum H.covers
+  intro bad
+  let s : Pair (basicOrder H.fresh) := ⟨b,a,bad⟩
+  obtain ⟨p,pb,pa⟩ := s.extend H.enum H.covers
   let w := p.toPoint (fun h => h)
-  obtain ⟨c,_⟩ := H.fresh []
-  let M := model (L := L) ⟨w⟩ ⟨constTerm c⟩
-  have mem := (truthLemma H.enum H.covers _ _ w Term.var a).1 (h M w Term.var)
-  change ¬w.mem a at ha
-  exact ha (by simpa only [subst_var] using mem)
+  obtain ⟨i,_⟩ := H.fresh []
+  let M := Canonical.model (L := L) ⟨w⟩ ⟨constTerm i⟩
+  have truth (x : Sentence L) : M.Forces w Term.var x ↔ w.mem x := by
+    simpa only [subst_var] using truthLemma H.enum H.covers _ _ w Term.var x
+  exact pa ((truth a).1 (h M w Term.var (fun _ e => e ▸ (truth b).2 pb)))
+
+theorem basicSingletonGeneral {a b : F L} (hc : Nonempty (L.Func 0)) (h : EntailsEverywhere (single b) a) :
+    Basic (single b) a := by
+  obtain ⟨K,F,B,⟨H⟩,inv⟩ := finiteRelabel L hc (b.symbols ++ a.symbols)
+  have sem : EntailsEverywhere (single (F.form b)) (F.form a) :=
+    fun M w ρ g => (F.forces M w ρ a).1 (h (F.reduct M) w ρ (fun _ e => e ▸ (F.forces M w ρ b).2 (g _ rfl)))
+  have eb := F.invertForm B b (fun s hs => inv s (List.mem_append_left _ hs))
+  have ea := F.invertForm B a (fun s hs => inv s (List.mem_append_right _ hs))
+  exact ea ▸ B.tree (basicSingleton H sem) (fun _ e => e ▸ eb.symm) (fun _ h => h.elim)
+
+theorem basicValid (H : HenkinLanguage L) {a : F L} (h : ValidEverywhere a) : Basic empty a :=
+  cutOne (basicSingleton H (b := top) (fun M w ρ _ => h M w ρ)) .topI
 
 end Canonical
 
-theorem sameTheorems {L : Language} (hc : Nonempty (L.Func 0)) (a : Sentence L) :
+/-- The all-world soundness and completeness used in §6. The proof
+language has a constant, as L⁺ always does. -/
+theorem adequateBasic {Γ : Theory L 0} {a : Sentence L} (hc : Nonempty (L.Func 0)) :
+    Basic Γ a ↔ EntailsEverywhere Γ a := by
+  refine ⟨basicSoundness,fun h => ?_⟩
+  obtain ⟨xs,mem,valid⟩ := compactnessEverywhere h
+  have pr : Basic Γ (conjunction xs) :=
+    conjunction_intro .topI (fun p q => .andI p q) (fun _ h => .global (mem _ h))
+  have sem : EntailsEverywhere (Canonical.single (conjunction xs)) a :=
+    fun M w ρ g => valid M w ρ ((conjunction_forces ..).1 (g _ rfl))
+  exact (Canonical.basicSingletonGeneral hc sem).cutBasic rfl (fun _ e => e ▸ pr) (fun _ h => h.elim)
+
+/-- Basic derivability of base-language sentences with parameters in proofs. -/
+def BasicDerivable (Γ : Theory L 0) (a : Sentence L) :=
+  Basic (image (inclusion L) Γ) ((inclusion L).form a)
+
+theorem basic_iff_entails {Γ : Theory L 0} {a : Sentence L} :
+    BasicDerivable Γ a ↔ EntailsEverywhere Γ a := by
+  let F := inclusion L
+  constructor
+  · intro p M
+    let d := Classical.choice M.domain
+    let N := M.expand d
+    rw [← M.reduct_expand d]
+    intro w ρ g
+    exact (F.forces N w ρ a).2 (basicSoundness p N w ρ
+      (fun _ ⟨b,hb,e⟩ => e ▸ (F.forces N w ρ b).1 (g b hb)))
+  · intro h
+    apply (adequateBasic (L := parameters L) ⟨Sum.inr 0⟩).2
+    intro M w ρ g
+    exact (F.forces M w ρ a).1 (h (F.reduct M) w ρ
+      (fun b hb => (F.forces M w ρ b).2 (g _ ⟨b,hb,rfl⟩)))
+
+/-- Each induction step adds one predecessor to test the next box. -/
+theorem unboxValid {a : Formula L n} (k : Nat) (h : ValidEverywhere (a.boxes k)) :
+    ValidEverywhere a := by
+  induction k with
+  | zero => exact h
+  | succ k ih =>
+    apply ih
+    intro M w ρ
+    exact (M.under_forces w ρ _).1 (h M.under none ρ (some w) trivial trivial)
+
+/-- Theorem 10. Reduce the reflexive-root proof to a boxed basic theorem,
+remove the boxes semantically, then apply all-world completeness. -/
+theorem sameTheorems (hc : Nonempty (L.Func 0)) (a : Sentence L) :
     Basic empty a ↔ Proves empty a := by
   refine ⟨fun h => h.raise trivial,fun p => ?_⟩
-  obtain ⟨K,F,B,⟨H⟩,inv⟩ := Canonical.finiteRelabel L hc a.symbols
-  have valid := rootValidity.mp (soundness p)
-  have mapped : ValidEverywhere (F.form a) :=
-    fun M w ρ => (F.forces M w ρ a).1 (valid (F.reduct M) w ρ)
-  have back := B.tree (Canonical.basicValid H mapped) (G := empty) (D := empty)
-    (fun _ h => h.elim) (fun _ h => h.elim)
-  rwa [F.invertForm B a inv] at back
+  obtain ⟨k,q⟩ := reduction p
+  have v : ValidEverywhere (a.boxes k) :=
+    fun M w ρ => basicSoundness q M w ρ (fun _ h => h.elim)
+  exact (adequateBasic hc).2 (fun M w ρ _ => unboxValid k v M w ρ)
+
+theorem sameTheoremsBase (a : Sentence L) : BasicDerivable empty a ↔ Derivable empty a := by
+  have h : image (inclusion L) (empty : Theory L 0) = empty := by
+    funext b
+    simp [image,empty]
+  rw [BasicDerivable,Derivable,h]
+  exact sameTheorems (L := parameters L) ⟨Sum.inr 0⟩ _
 
 end BQL

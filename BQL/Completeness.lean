@@ -125,26 +125,13 @@ theorem singletonCompleteGeneral (hc : Nonempty (L.Func 0)) {x y : F L} (h : Ent
 
 end Canonical
 
-def conjunction : List (Formula L n) → Formula L n
-  | [] => top
-  | a::xs => conj a (conjunction xs)
-
-theorem conjunction_forces (M : Model L) (w : M.W) (ρ : Fin n → M.D) (xs : List (Formula L n)) :
-    M.Forces w ρ (conjunction xs) ↔ ∀ a ∈ xs, M.Forces w ρ a := by
-  induction xs with
-  | nil => simp [conjunction,Model.Forces]
-  | cons a xs ih => exact (and_congr Iff.rfl ih).trans List.forall_mem_cons.symm
-
 /-- Strong completeness over any signature with a constant, including the
 paper's extended language with eigenconstants. -/
 theorem completeWithConstant {L : Language} (hc : Nonempty (L.Func 0)) {Γ : Theory L 0} {a}
     (h : Entails Γ a) : Proves Γ a := by
   obtain ⟨xs,hx,hs⟩ := compactness h
-  have hx' : TJK L true Γ (conjunction xs) := by
-    clear hs
-    induction xs with
-    | nil => exact .topI
-    | cons b xs ih => exact .andI (.hyp (hx _ (.head _))) (ih (fun z hz => hx z (.tail _ hz)))
+  have hx' : TJK L true Γ (conjunction xs) :=
+    conjunction_intro .topI (fun p q => .andI p q) (fun _ h => .hyp (hx _ h))
   have single : Entails (Canonical.single (conjunction xs)) a := fun M w ρ r g =>
     hs M w ρ r ((conjunction_forces ..).1 (g _ rfl))
   exact ((Canonical.singletonCompleteGeneral L hc single).cut (fun _ eq => eq ▸ hx')).toRoot

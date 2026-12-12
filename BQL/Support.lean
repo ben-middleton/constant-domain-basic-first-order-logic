@@ -92,4 +92,20 @@ theorem open_instance {a : Formula L (n+1)} {c : L.Func 0} (h : Symbol.fn c ∉ 
   exact a.open_lift_binder
 
 end Translation
+
+/-- Theorem 5. The existential premise and the right branch can have
+different assumptions. The eigenconstant is allowed to occur in Γ. -/
+theorem unrestrictedExNamed {Γ Δ : Theory L n} {a : Formula L (n+1)} {b : Formula L n}
+    (c : L.Func 0) (fa : Symbol.fn c ∉ a.symbols) (fb : Symbol.fn c ∉ b.symbols)
+    (fresh : ∀ x, Δ x → Symbol.fn c ∉ x.symbols)
+    (left : Proves Γ (ex a)) (right : Proves (insert (a.inst (constTerm c)) Δ) b) :
+    Proves (fun x => Γ x ∨ Δ x) b := by
+  apply unrestrictedEx (left.weaken (fun _ => Or.inl) (fun _ => id))
+  have h := Translation.tree right (Translation.openConst c)
+    (G := insert a (lifted (fun x => Γ x ∨ Δ x))) (D := empty)
+    (fun x hx => hx.elim (fun e => Or.inl (e ▸ Translation.open_instance fa))
+      (fun hs => Or.inr ⟨x,Or.inr hs,(Translation.open_independent (fresh x hs)).symm⟩))
+    (fun _ h => h.elim)
+  rwa [Translation.open_independent fb] at h
+
 end BQL

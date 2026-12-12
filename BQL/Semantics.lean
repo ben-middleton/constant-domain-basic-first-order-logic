@@ -98,6 +98,33 @@ theorem sat_persist {w u : M.W} {ρ : Fin V → M.D} {Γ : Theory L V}
   fun a ha => M.persistence edge ρ a (hΓ a ha)
 end Model
 
+theorem Model.forces_quantify (M : Model L) (w : M.W) (η : Fin 0 → M.D) (a : Formula L n) :
+    M.Forces w η a.quantify ↔ ∀ ρ, M.Forces w ρ a := by
+  induction n with
+  | zero =>
+    exact ⟨fun h ρ => (show η = ρ from funext (fun j => j.elim0)) ▸ h,fun h => h η⟩
+  | succ n ih =>
+    refine (ih (.all a)).trans ⟨fun h ρ => ?_,fun h ρ d => h (extend ρ d)⟩
+    have e : extend (fun j => ρ j.succ) (ρ 0) = ρ := funext (fun j => Fin.cases rfl (fun _ => rfl) j)
+    exact e ▸ h _ (ρ 0)
+
+theorem conjunction_forces (M : Model L) (w : M.W) (ρ : Fin n → M.D) (xs : List (Formula L n)) :
+    M.Forces w ρ (conjunction xs) ↔ ∀ a ∈ xs, M.Forces w ρ a :=
+  ⟨fun h _ ha => conjunction_elim (P := M.Forces w ρ) (fun p => p.1) (fun p => p.2) h ha,
+    conjunction_intro (P := M.Forces w ρ) trivial (fun p q => ⟨p,q⟩)⟩
+
+theorem Model.forces_tupleConjunction (M : Model L) (w : M.W) (ρ : Fin n → M.D)
+    (as : Fin k → Formula L n) :
+    M.Forces w ρ (tupleConjunction as) ↔ ∀ i, M.Forces w ρ (as i) := by
+  rw [tupleConjunction,conjunction_forces]
+  exact ⟨fun h i => h _ (List.mem_ofFn.mpr ⟨i,rfl⟩),fun h _ hm => by
+    obtain ⟨i,rfl⟩ := List.mem_ofFn.mp hm
+    exact h i⟩
+
+/-- Consequence in basic logic tests every world (§3), including dead ends. -/
+def EntailsEverywhere (Γ : Theory L V) (a : Formula L V) :=
+  ∀ (M : Model L) w ρ, M.Satisfies w ρ Γ → M.Forces w ρ a
+
 def Entails (Γ : Theory L V) (a : Formula L V) :=
   ∀ (M : Model L) w ρ, M.acc w w → M.Satisfies w ρ Γ → M.Forces w ρ a
 

@@ -19,29 +19,16 @@ theorem forces_eq (M : Model L) (w : M.W) (ρ : Fin n → M.D) (a b : Term L n) 
     M.Forces w ρ (eqF E a b) ↔ EqAt E M w (M.eval ρ a) (M.eval ρ b) := by
   simp only [eqF,Model.Forces,EqAt,map_two]
 
-def close : {n : Nat} → Formula L n → Sentence L
-  | 0,a => a
-  | _+1,a => close (all a)
+abbrev close (a : Formula L n) := a.quantify
 
 theorem forces_close (M : Model L) (w : M.W) (η : Fin 0 → M.D) (a : Formula L n) :
-    M.Forces w η (close a) ↔ ∀ ρ, M.Forces w ρ a := by
-  induction n with
-  | zero =>
-    exact ⟨fun h ρ => (show η = ρ from funext (fun j => j.elim0)) ▸ h,fun h => h η⟩
-  | succ n ih =>
-    refine (ih (all a)).trans ⟨fun h ρ => ?_,fun h ρ d => h (extend ρ d)⟩
-    have e : extend (fun j => ρ j.succ) (ρ 0) = ρ := funext (fun j => Fin.cases rfl (fun _ => rfl) j)
-    exact e ▸ h _ (ρ 0)
+    M.Forces w η (close a) ↔ ∀ ρ, M.Forces w ρ a := M.forces_quantify w η a
 
-def meetAll : {k : Nat} → (Fin k → Formula L n) → Formula L n
-  | 0,_ => top
-  | _+1,as => conj (as 0) (meetAll (fun i => as i.succ))
+abbrev meetAll (as : Fin k → Formula L n) := tupleConjunction as
 
 theorem forces_meet (M : Model L) (w : M.W) (ρ : Fin n → M.D) (as : Fin k → Formula L n) :
-    M.Forces w ρ (meetAll as) ↔ ∀ i, M.Forces w ρ (as i) := by
-  induction k with
-  | zero => exact ⟨fun _ i => i.elim0,fun _ => trivial⟩
-  | succ k ih => exact ⟨fun h => Fin.cases h.1 ((ih _).1 h.2),fun h => ⟨h 0,(ih _).2 (fun i => h i.succ)⟩⟩
+    M.Forces w ρ (meetAll as) ↔ ∀ i, M.Forces w ρ (as i) :=
+  M.forces_tupleConjunction w ρ as
 
 def leftVar (i : Fin k) : Term L (k+k) := .var (i.castAdd k)
 def rightVar (i : Fin k) : Term L (k+k) := .var (i.natAdd k)
@@ -62,6 +49,12 @@ structure Congruent (M : Model L) (w : M.W) : Prop where
   func : ∀ {k} (f : L.Func k) (xs ys : Fin k → M.D), (∀ i, EqAt E M w (xs i) (ys i)) →
     EqAt E M w (M.func f xs) (M.func f ys)
   rel : ∀ {k} (r : L.Rel k) (xs ys : Fin k → M.D), (∀ i, EqAt E M w (xs i) (ys i)) → M.rel r w xs → M.rel r w ys
+
+/-- The two-way predicate invariance required in §7 follows by symmetry. -/
+theorem Congruent.rel_iff {E : L.Rel 2} {M : Model L} {w} (cg : Congruent E M w)
+    (r : L.Rel n) (x y : Fin n → M.D) (e : ∀ i, EqAt E M w (x i) (y i)) :
+    M.rel r w x ↔ M.rel r w y :=
+  ⟨cg.rel r _ _ e,cg.rel r _ _ (fun i => cg.equiv.symm (e i))⟩
 
 def Diagonal (M : Model L) := ∀ w x y, EqAt E M w x y ↔ x = y
 

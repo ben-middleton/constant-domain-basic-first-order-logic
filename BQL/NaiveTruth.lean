@@ -1,4 +1,5 @@
 import BQL.Arithmetic
+import BQL.Substitution
 
 namespace BQL.Truth
 open Formula
@@ -10,13 +11,29 @@ def equal (t s : ATerm n) : AFml n := atom .eq (extend (fun _ => s) t)
 def truthOf (t : ATerm n) : AFml n := atom .truth (fun _ => t)
 def iffF (a b : AFml n) := conj (imp a b) (imp b a)
 
+/-- In the displayed arithmetic axiom matrices, variable zero is the first
+variable printed. Reverse the free indices before binding them, so the first
+printed variable receives the outermost quantifier. TB is already closed. -/
 def close : {n : Nat} → AFml n → AFml 0
   | 0,a => a
-  | _+1,a => close (all a)
+  | _+1,a => (a.subst (fun i => .var i.rev)).quantify
 
-def andTuple : {k : Nat} → (Fin k → AFml n) → AFml n
-  | 0,_ => top
-  | _+1,xs => conj (xs 0) (andTuple (fun i => xs i.succ))
+theorem close_eq (a : AFml n) : close a = (a.subst (fun i => .var i.rev)).quantify := by
+  cases n with
+  | zero =>
+    have e : (fun i : Fin 0 => Term.var (L := ArithmeticLanguage) i.rev) = Term.var :=
+      funext (fun i => i.elim0)
+    rw [e,subst_var]
+    rfl
+  | succ => rfl
+
+theorem forces_close (M : Model ArithmeticLanguage) (w : M.W) (η : Fin 0 → M.D) (a : AFml n) :
+    M.Forces w η (close a) ↔ ∀ ρ, M.Forces w ρ a := by
+  rw [close_eq,Model.forces_quantify]
+  simp only [Model.forces_subst,Model.eval]
+  exact ⟨fun h ρ => by simpa using h (fun i => ρ i.rev),fun h ρ => h _⟩
+
+abbrev andTuple (xs : Fin k → AFml n) := tupleConjunction xs
 
 def inductionAxiom (a : AFml (n+1)) : AFml n :=
   let next := a.subst (extend (fun i => .var i.succ) (successor (.var 0)))
@@ -64,12 +81,6 @@ theorem forces_equal (w : standard.W) (ρ : Fin n → Nat) (t s : ATerm n) :
   change standard.eval ρ t = standard.eval ρ s ↔ _
   rw [eval_standard,eval_standard]
 
-private theorem all_andTuple (w : standard.W) (ρ : Fin n → Nat) (xs : Fin k → AFml n)
-    (h : standard.Forces w ρ (andTuple xs)) : ∀ i, standard.Forces w ρ (xs i) := by
-  induction k with
-  | zero => exact fun i => i.elim0
-  | succ k ih => exact Fin.cases h.1 (ih _ h.2)
-
 theorem equation_standard {t s : ATerm n} (h : Equation t s) (ρ : Fin n → Nat) :
     termVal arithmetic ρ t = termVal arithmetic ρ s := by
   cases h with
@@ -90,7 +101,7 @@ theorem schema_standard {a : AFml n} (ha : Schema a) (w : standard.W) (ρ : Fin 
     intro z _ h
     apply (forces_equal ..).2
     apply congrArg (PR.run f)
-    exact funext (fun i => (forces_equal ..).1 (all_andTuple z ρ _ h i))
+    exact funext (fun i => (forces_equal ..).1 ((standard.forces_tupleConjunction z ρ _).1 h i))
   | truthCongr =>
     intro z _ h
     change extension _ _ _ (ρ 1)
@@ -118,16 +129,21 @@ theorem schema_standard {a : AFml n} (ha : Schema a) (w : standard.W) (ρ : Fin 
       exact transparency ..
     exact ⟨fun u _ => (eq u).1,fun u _ => (eq u).2⟩
 
-private theorem close_standard (w : standard.W) (a : AFml n) (ha : ∀ ρ, standard.Forces w ρ a) :
-    standard.Forces w closedEnv (close a) := by
-  induction n with
-  | zero => exact ha _
-  | succ n ih => exact ih (all a) (fun ρ d => ha (extend ρ d))
-
 theorem standardModel (w : standard.W) : standard.Satisfies w closedEnv NT := by
   intro a ha
   cases ha with
-  | ax a h => exact close_standard w a (schema_standard h w)
+  | ax a h => exact (forces_close standard w closedEnv a).2 (schema_standard h w)
+
+/-- Lemmas 22–23 together. The designated world satisfies NT and is the
+least stage with a constant valuation in the unrestricted iteration. -/
+theorem standardAtTheta :
+    Iteration.Stage (adjoin arithmetic coding) standardRoot.val ∧
+    GloballyStable arithmetic coding standardRoot.val ∧
+    (∀ S, Iteration.Stage (adjoin arithmetic coding) S → GloballyStable arithmetic coding S →
+      Iteration.Subset standardRoot.val S) ∧
+    standard.acc standardRoot standardRoot ∧ standard.Satisfies standardRoot closedEnv NT := by
+  obtain ⟨stage,stable,least⟩ := firstStable arithmetic coding
+  exact ⟨stage,stable,least,root_loop ..,standardModel standardRoot⟩
 
 theorem nonTriviality : ¬Proves NT bot := fun p =>
   soundness p standard standardRoot closedEnv (root_loop ..) (standardModel _)
